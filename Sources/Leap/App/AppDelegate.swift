@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var scrollMenuItem: NSMenuItem?
     private var autoActivateMenuItem: NSMenuItem?
     private var hotKeyObserver: AnyObject?
+    private var systemShortcutObserver: AnyObject?
     private var terminationSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -21,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         registerHotKeys()
         hotKeyObserver = Settings.observe([Settings.Key.leapHotKey, Settings.Key.scrollHotKey]) {
             [weak self] in
+            self?.registerHotKeys()
+        }
+        // The Mission Control shortcut is the user's to change in System Settings.
+        systemShortcutObserver = SystemShortcuts.observe { [weak self] in
             self?.registerHotKeys()
         }
         whenAccessibilityTrusted { [weak self] in

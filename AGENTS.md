@@ -50,7 +50,6 @@ scripts/build-app.sh --install               # build, sign, install, relaunch
   flattens a heading into one `AXHeading` without its `AXLink`.
 - With the menu bar shown, leap mode asks every running app for status items each time
   (~170 ms); remembering which apps own some would make it faster.
-- A changed Mission Control shortcut needs a Leap restart.
 - Multi-display works (one overlay and `mc.display` per screen) but is lightly tested.
 - With secure keyboard entry on (a password field, Terminal's setting) the event tap gets
   no key presses, so the shortcuts do nothing. macOS does this on purpose.
