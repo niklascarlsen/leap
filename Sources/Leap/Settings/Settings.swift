@@ -14,6 +14,7 @@ enum Settings {
         static let labelFontSize = "labelFontSize"
         static let labelBackgroundColor = "labelBackgroundColor"
         static let labelTextColor = "labelTextColor"
+        static let labelAnimation = "labelAnimation"
         static let scrollBorderColor = "scrollBorderColor"
         static let scrollBorderWidth = "scrollBorderWidth"
         static let scrollSpeed = "scrollSpeed"
@@ -28,6 +29,7 @@ enum Settings {
         static let labelFontSize = 14.0
         static let labelBackgroundColor = "#FFD479"
         static let labelTextColor = "#000000"
+        static let labelAnimation = LabelAnimation.fade.rawValue
         static let scrollBorderColor = "#FFD479"
         static let scrollBorderWidth = 3.0
         static let scrollSpeed = 1200.0
@@ -42,6 +44,7 @@ enum Settings {
             Key.labelFontSize: Default.labelFontSize,
             Key.labelBackgroundColor: Default.labelBackgroundColor,
             Key.labelTextColor: Default.labelTextColor,
+            Key.labelAnimation: Default.labelAnimation,
             Key.scrollBorderColor: Default.scrollBorderColor,
             Key.scrollBorderWidth: Default.scrollBorderWidth,
             Key.scrollSpeed: Default.scrollSpeed,
@@ -65,6 +68,11 @@ enum Settings {
     static var labelFontSize: CGFloat { CGFloat(defaults.double(forKey: Key.labelFontSize)) }
     static var labelBackgroundColor: NSColor { color(Key.labelBackgroundColor) }
     static var labelTextColor: NSColor { color(Key.labelTextColor) }
+    /// `.off` while Reduce Motion is on in System Settings.
+    static var labelAnimation: LabelAnimation {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return .off }
+        return LabelAnimation(rawValue: defaults.string(forKey: Key.labelAnimation) ?? "") ?? .off
+    }
     static var scrollBorderWidth: CGFloat {
         CGFloat(defaults.double(forKey: Key.scrollBorderWidth))
     }

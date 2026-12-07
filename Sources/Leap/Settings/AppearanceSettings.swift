@@ -8,6 +8,8 @@ struct AppearanceSettings: View {
     @AppStorage(Settings.Key.labelBackgroundColor) private var labelBackground = Settings.Default
         .labelBackgroundColor
     @AppStorage(Settings.Key.labelTextColor) private var labelText = Settings.Default.labelTextColor
+    @AppStorage(Settings.Key.labelAnimation) private var labelAnimation = Settings.Default
+        .labelAnimation
     @AppStorage(Settings.Key.scrollBorderColor) private var borderColor = Settings.Default
         .scrollBorderColor
     @AppStorage(Settings.Key.scrollBorderWidth) private var borderWidth = Settings.Default
@@ -29,6 +31,12 @@ struct AppearanceSettings: View {
                 .visibleFocus(row: true)
                 ColorPicker("Text", selection: hexColor($labelText), supportsOpacity: true)
                     .visibleFocus(row: true)
+                Picker("Animation", selection: $labelAnimation) {
+                    ForEach(LabelAnimation.allCases, id: \.rawValue) { animation in
+                        Text(animation.rawValue.capitalized).tag(animation.rawValue)
+                    }
+                }
+                .visibleFocus(row: true)
             }
             Section("Scroll mode") {
                 ColorPicker("Border", selection: hexColor($borderColor), supportsOpacity: true)
@@ -62,6 +70,7 @@ struct AppearanceSettings: View {
         labelFontSize = Settings.Default.labelFontSize
         labelBackground = Settings.Default.labelBackgroundColor
         labelText = Settings.Default.labelTextColor
+        labelAnimation = Settings.Default.labelAnimation
         borderColor = Settings.Default.scrollBorderColor
         borderWidth = Settings.Default.scrollBorderWidth
     }

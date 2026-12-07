@@ -11,6 +11,7 @@ final class LeapMode {
     private let keys = KeyCapture()
     private let mouse = MouseDownWatcher()
     private let front = FrontChangeWatcher()
+    private let images = LabelImages()
     /// A target with its label, laid out once when the mode starts.
     private struct PlacedLabel {
         let text: String
@@ -18,10 +19,33 @@ final class LeapMode {
         let anchor: LabelLayout.Anchor
         /// Where the label is drawn, in accessibility coordinates.
         let box: CGRect
+        /// How long the label waits before it starts to appear.
+        var delay: TimeInterval = 0
+        /// When typing ruled the label out, while it has.
+        var ruledOut: Date?
+    }
+
+    /// Labels on their way out after the mode has ended. The keyboard is released by then;
+    /// only the overlay stays for a moment.
+    private struct Leaving {
+        let labels: [PlacedLabel]
+        let typed: String
+        /// The label whose target was clicked.
+        let chosen: PlacedLabel?
+        let animation: LabelAnimation
+        let start: Date
     }
 
     private var labelled: [PlacedLabel] = []
     private var typed = ""
+    /// `.off` in Mission Control, where labels follow the windows instead.
+    private var animation = LabelAnimation.off
+    private var appearStart: Date?
+    private var leaving: Leaving?
+    /// Until when the frame timer runs for `animation`.
+    private var animationEnd: Date?
+    /// When each frame of the running animation was drawn, and how long drawing it took.
+    private var frames: [(at: Date, drawing: TimeInterval)] = []
 
     var isActive: Bool { !labelled.isEmpty }
     /// True while labelling Mission Control rather than a regular window.
@@ -54,6 +78,7 @@ final class LeapMode {
     /// `missionControl` says how Mission Control opened, when it is opening right now.
     func start(missionControl opening: MissionControlOpening? = nil) {
         guard !isActive else { return end() }
+        finishLeaving()
         let started = Date.now
         let targets: [Target]
         // The process whose window gets the labels; nil in Mission Control.
@@ -120,6 +145,7 @@ final class LeapMode {
                 break
             }
         }
+        if !isMissionControl { startAppearing() }
         overlay.show { [weak self] context, origin in self?.draw(context, origin: origin) }
         mouse.start { [weak self] in self?.end() }
         // Mission Control's labels end when it closes (`MissionControlWatcher`).
@@ -164,6 +190,51 @@ final class LeapMode {
         if abs(moved.dx) + abs(moved.dy) >= 1 { layOut(labelled.map(\.text), targets) }
     }
 
+    /// Labels appear in a sweep from the top left corner of what they cover.
+    private func startAppearing() {
+        animation = Settings.labelAnimation
+        guard animation != .off else { return }
+        let area = labelled.reduce(CGRect.null) { $0.union($1.box) }
+        let reach = max(area.width + area.height, 1)
+        for index in labelled.indices {
+            let box = labelled[index].box
+            labelled[index].delay = animation.delay(
+                at: (box.midX - area.minX + box.midY - area.minY) / reach)
+        }
+        appearStart = Date.now
+        animate(for: animation.appearDuration + animation.maximumDelay)
+    }
+
+    /// Keeps the overlay redrawing for `duration` from now.
+    private func animate(for duration: TimeInterval) {
+        let end = Date.now.addingTimeInterval(duration)
+        animationEnd = max(animationEnd ?? end, end)
+        if frameTimer == nil { startFrameTimer() }
+    }
+
+    private func logFrames() {
+        defer { frames = [] }
+        guard frames.count > 1 else { return }
+        let gaps = zip(frames.dropFirst(), frames).map { $0.at.timeIntervalSince($1.at) * 1000 }
+        let drawing = frames.map { $0.drawing * 1000 }
+        Log.modes.debug(
+            """
+            animation: \(self.frames.count) frames, \(Int(gaps.reduce(0, +) / Double(gaps.count))) ms apart \
+            (longest \(Int(gaps.max() ?? 0))), drawing \(drawing.reduce(0, +) / Double(drawing.count), format: .fixed(precision: 1)) ms \
+            (longest \(drawing.max() ?? 0, format: .fixed(precision: 1)))
+            """)
+    }
+
+    private func finishLeaving() {
+        guard leaving != nil else { return }
+        leaving = nil
+        animationEnd = nil
+        frameTimer?.invalidate()
+        frameTimer = nil
+        images.removeAll()
+        overlay.hide()
+    }
+
     private func startFrameTimer() {
         frameTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120.0, repeats: true) {
             [weak self] _ in
@@ -189,9 +260,13 @@ final class LeapMode {
             self.fadeInStart = nil
             settleDock()
         }
-        if motionStart == nil && fadeInStart == nil {
+        let animating = animationEnd.map { Date.now < $0 } ?? false
+        if motionStart == nil && fadeInStart == nil && !animating {
             frameTimer?.invalidate()
             frameTimer = nil
+            animationEnd = nil
+            logFrames()
+            if leaving != nil { return finishLeaving() }
         }
         overlay.redraw()
     }
@@ -212,19 +287,38 @@ final class LeapMode {
             dx: frame.minX - reference.frame.minX, dy: frame.minY - reference.frame.minY)
     }
 
-    func end() {
+    /// `chosen` is the label whose target is about to be clicked.
+    private func end(chosen: PlacedLabel?) {
+        let animation = animation
+        let shown = labelled.filter { $0.text.hasPrefix(typed) }
+        let wasTyped = typed
         frameTimer?.invalidate()
         frameTimer = nil
+        animationEnd = nil
+        appearStart = nil
+        self.animation = .off
         motionStart = nil
         fadeInStart = nil
         dockOffset = nil
         keys.stop()
         mouse.stop()
         front.stop()
-        overlay.hide()
         labelled = []
         typed = ""
         isMissionControl = false
+        guard animation != .off, !shown.isEmpty else {
+            leaving = nil
+            images.removeAll()
+            return overlay.hide()
+        }
+        leaving = Leaving(
+            labels: shown, typed: wasTyped, chosen: chosen, animation: animation, start: Date.now)
+        animate(for: chosen == nil ? animation.leaveDuration : animation.hitDuration)
+        overlay.redraw()
+    }
+
+    func end() {
+        end(chosen: nil)
     }
 
     /// Returns true to swallow the key.
@@ -240,6 +334,9 @@ final class LeapMode {
             return !passThrough
         case KeyPress.delete:
             if !typed.isEmpty { typed.removeLast() }
+            for index in labelled.indices where labelled[index].text.hasPrefix(typed) {
+                labelled[index].ruledOut = nil
+            }
             overlay.redraw()
         default:
             guard let character = press.characters.uppercased().first,
@@ -250,20 +347,29 @@ final class LeapMode {
             if matches.isEmpty {
                 NSSound.beep()
             } else if let exact = matches.first(where: { $0.text == candidate }) {
-                activate(exact.target, right: press.shift)
+                activate(exact, right: press.shift)
             } else {
+                for index in labelled.indices
+                where labelled[index].text.hasPrefix(typed)
+                    && !labelled[index].text.hasPrefix(candidate)
+                {
+                    labelled[index].ruledOut = Date.now
+                }
                 typed = candidate
+                if animation != .off { animate(for: animation.leaveDuration) }
                 overlay.redraw()
             }
         }
         return true
     }
 
-    private func activate(_ target: Target, right: Bool) {
-        // Remove the overlay and release the keyboard before acting, so the target app
-        // receives the click and any focus change cleanly.
+    private func activate(_ label: PlacedLabel, right: Bool) {
+        // Release the keyboard and take the labels away before acting, so the target app
+        // receives the click and any focus change cleanly. The overlay lets clicks through,
+        // so the chosen label can stay on it for a moment.
+        let target = label.target
         let inMissionControl = isMissionControl
-        end()
+        end(chosen: label)
         let title = target.name ?? AX.name(of: target.element) ?? "?"
         if right, let action = target.shiftAction {
             let done = AX.perform(target.element, action)
@@ -311,15 +417,25 @@ final class LeapMode {
     }
 
     private func draw(_ context: CGContext, origin: CGPoint) {
+        let now = Date.now
+        defer { if animationEnd != nil { frames.append((now, Date.now.timeIntervalSince(now))) } }
+        if let leaving { return draw(leaving, in: context, origin: origin) }
         let progress =
-            motionStart.map { MissionControlMotion.progress(after: Date.now.timeIntervalSince($0)) }
+            motionStart.map { MissionControlMotion.progress(after: now.timeIntervalSince($0)) }
             ?? 1
         let opacity = fadeInProgress
-        for label in labelled where label.text.hasPrefix(typed) {
+        for label in labelled {
+            var pose = LabelAnimation.Pose.shown
+            if let ruledOut = label.ruledOut, animation != .off {
+                pose = animation.leaving(after: now.timeIntervalSince(ruledOut))
+            } else if !label.text.hasPrefix(typed) {
+                continue
+            } else if let appearStart {
+                pose = animation.appearing(after: now.timeIntervalSince(appearStart) - label.delay)
+            }
             let target = label.target
             var box = label.box.offsetBy(dx: -origin.x, dy: -origin.y)
-            context.saveGState()
-            context.setAlpha(opacity)
+            var alpha = opacity
             if target.inDock, let dockOffset {
                 box = box.offsetBy(dx: dockOffset.dx, dy: dockOffset.dy)
             } else if progress < 1 {
@@ -330,11 +446,32 @@ final class LeapMode {
                     box = box.offsetBy(
                         dx: (from.x - to.x) * (1 - progress), dy: (from.y - to.y) * (1 - progress))
                 } else {
-                    context.setAlpha(progress * opacity)
+                    alpha *= progress
                 }
             }
-            OverlayStyle.drawLabel(label.text, typed: typed.count, in: box, context: context)
-            context.restoreGState()
+            OverlayStyle.drawLabel(
+                label.text, typed: typed.count, in: box, pose: pose, alpha: alpha, images: images,
+                context: context)
+        }
+    }
+
+    private func draw(_ leaving: Leaving, in context: CGContext, origin: CGPoint) {
+        let elapsed = Date.now.timeIntervalSince(leaving.start)
+        let animation = leaving.animation
+        for label in leaving.labels {
+            let box = label.box.offsetBy(dx: -origin.x, dy: -origin.y)
+            let isChosen = label.text == leaving.chosen?.text
+            // Around a click only its own label stays; the others would hide what it opens.
+            guard isChosen || leaving.chosen == nil else { continue }
+            OverlayStyle.drawLabel(
+                label.text, typed: isChosen ? label.text.count : leaving.typed.count, in: box,
+                pose: isChosen ? animation.hit(after: elapsed) : animation.leaving(after: elapsed),
+                alpha: 1, images: images, context: context)
+        }
+        if let chosen = leaving.chosen, let ring = animation.ring(after: elapsed) {
+            let center = Geometry.center(of: chosen.target.frame)
+            OverlayStyle.drawRing(
+                ring, at: CGPoint(x: center.x - origin.x, y: center.y - origin.y), in: context)
         }
     }
 }

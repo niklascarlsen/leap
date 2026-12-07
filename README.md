@@ -59,8 +59,9 @@ last letter of a desktop's label closes that desktop.
 ## Settings
 
 Open Settings from the menu bar icon. There you change both shortcuts, the keys labels
-are made of, the size and colors of the labels, the color of the scroll border, whether
-Leap opens at login, and whether labels appear in Mission Control.
+are made of, the size and colors of the labels, how they animate (or not at all), the
+color of the scroll border, whether Leap opens at login, and whether labels appear in
+Mission Control.
 
 Any shortcut works: click one in Settings and press the keys. That includes a Hyper key
 (⌃⌥⇧⌘ from Karabiner-Elements, Raycast or similar) or a single F13-F19 key.
