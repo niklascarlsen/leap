@@ -4,9 +4,8 @@ Click anything on your Mac with the keyboard. Press a shortcut, labels appear on
 everything you can click, and typing a label clicks it. Works in apps, browsers, the
 menu bar, notifications and Mission Control.
 
-I built Leap for myself, mostly for everything outside the browser; in the browser I
-mostly use Vimium. It does what I have needed so far, so it may be missing something you
-need. Bugs and ideas are welcome as [issues](https://github.com/niklascarlsen/leap/issues).
+It does what I have needed so far, so it may be missing something you need. Bugs and ideas
+are welcome as [issues](https://github.com/niklascarlsen/leap/issues).
 
 Needs macOS 27 or later.
 
@@ -68,7 +67,7 @@ Any shortcut works: click one in Settings and press the keys. That includes a Hy
 
 ## Build from source
 
-Needs Xcode 27.
+Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```sh
 swift test
@@ -78,8 +77,8 @@ scripts/build-app.sh --install
 This builds Leap and installs it to `~/Applications`. It stops if Leap is also
 installed in `/Applications`, since two copies would compete for the shortcuts; remove
 that one first (`brew uninstall --cask leap` keeps your settings). The script signs
-Leap with a Developer ID or Apple Development identity from your keychain. Without one
-it signs ad hoc, and macOS asks for Accessibility access again after every build.
+Leap with the project's Developer ID identity. Without it in your keychain it signs ad
+hoc, and macOS asks for Accessibility access again after every build. 
 
 ## License
 

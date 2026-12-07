@@ -3,3 +3,4 @@ build/
 .swiftpm/
 .index-build/
 .DS_Store
+Leap.xcodeproj/

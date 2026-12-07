@@ -4,9 +4,9 @@
 # cask in the tap.
 #
 # Usage: scripts/release.sh <version>      e.g. scripts/release.sh 0.1.0
-# Needs a "Developer ID Application" identity in the keychain, a notarytool profile named
-# "leap" (xcrun notarytool store-credentials leap ...), gh logged in, and a clone of
-# niklascarlsen/homebrew-tap next to this repo (or at TAP_DIR).
+# Needs Xcode and XcodeGen, a "Developer ID Application" identity in the keychain, a
+# notarytool profile named "leap" (xcrun notarytool store-credentials leap ...), gh logged
+# in, and a clone of niklascarlsen/homebrew-tap next to this repo (or at TAP_DIR).
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -26,13 +26,24 @@ git remote get-url origin >/dev/null 2>&1 || fail "No origin remote to push the 
 [ -d "$TAP_DIR/.git" ] || fail "No clone of the Homebrew tap at $TAP_DIR"
 [ -z "$(git -C "$TAP_DIR" status --porcelain)" ] || fail "The tap clone is not clean"
 git -C "$TAP_DIR" pull --ff-only
-# By hash: the name has an "é", which the keychain and the shell may spell differently.
-IDENTITY="$(security find-identity -v -p codesigning | awk '/Developer ID Application/ { print $2; exit }')"
-[ -n "$IDENTITY" ] || fail "No Developer ID Application identity in the keychain"
+security find-identity -v -p codesigning | grep -q "Developer ID Application" \
+    || fail "No Developer ID Application identity in the keychain"
 
 swift test
 swift format lint --strict --recursive Sources Tests scripts tools Package.swift
-LEAP_VERSION="$VERSION" LEAP_IDENTITY="$IDENTITY" scripts/build-app.sh
+
+# Xcode archives and exports the app: the export signs it for distribution, with the
+# secure timestamp notarization asks for.
+scripts/render-icon.sh
+xcodegen generate --quiet
+xcodebuild -quiet -project Leap.xcodeproj -scheme Leap -configuration Release \
+    -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+    -archivePath build/Leap.xcarchive MARKETING_VERSION="$VERSION" archive
+rm -rf build/export "$APP"
+xcodebuild -quiet -exportArchive -archivePath build/Leap.xcarchive -exportPath build/export \
+    -exportOptionsPlist packaging/ExportOptions.plist
+cp -R build/export/Leap.app "$APP"
+codesign --verify --deep --strict "$APP"
 
 # notarytool takes a zip; the stapled app is zipped again for the release, so it opens
 # without a network check.

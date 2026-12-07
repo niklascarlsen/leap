@@ -29,12 +29,16 @@ scripts/build-app.sh --install               # build, sign, install, relaunch
 /usr/bin/log stream --level debug --predicate 'subsystem == "com.niklascarlsen.leap"'
 ```
 
-- Keep the build at zero warnings (Swift 6 strict concurrency is on) and the lint clean.
+- A warning in `Sources/Leap` fails the build (Swift 6 strict concurrency is on); keep
+  `LeapCore` at zero warnings too, and the lint clean.
+- `Package.swift` holds only `LeapCore` and its tests. The app is built by Xcode from
+  `project.yml` (XcodeGen; `Leap.xcodeproj` is generated and not checked in): change
+  settings, Info.plist keys and signing there.
 - Prefer Swift concurrency (`Task`, `Task.sleep(for:)`) over GCD; `concurrentPerform` stays
   for batches of synchronous accessibility requests (`ElementFinder.concurrentMap`).
-- Sign with the Developer ID identity (the script does, else Apple Development). The
-  Accessibility grant is tied to the signature: local builds then share the releases'
-  grant, and ad hoc signing makes macOS forget it on every rebuild.
+- Xcode signs with the Developer ID identity named in `project.yml`. The Accessibility
+  grant is tied to the signature: local builds then share the releases' grant. Without
+  that identity `build-app.sh` signs ad hoc, and macOS forgets the grant on every rebuild.
 - In zsh `log` is a builtin; always call `/usr/bin/log`.
 
 ## Known gaps, roughly by value

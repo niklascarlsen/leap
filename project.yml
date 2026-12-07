@@ -1,0 +1,52 @@
+# Generates Leap.xcodeproj (not checked in): xcodegen generate. scripts/build-app.sh and
+# scripts/release.sh do it.
+name: Leap
+options:
+  bundleIdPrefix: com.niklascarlsen
+  deploymentTarget:
+    macOS: "27.0"
+packages:
+  LeapCore:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)
+    # Developer ID also for local builds: the Accessibility grant is tied to the signature,
+    # so they share one grant with the releases and keep it across rebuilds.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: Developer ID Application
+    DEVELOPMENT_TEAM: Y73L89C4AK
+targets:
+  Leap:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/Leap
+      # Rendered from Resources/AppIcon.svg by scripts/build-app.sh.
+      - path: build/AppIcon.icns
+        buildPhase: resources
+    dependencies:
+      - package: LeapCore
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Leap
+        CFBundleIconFile: AppIcon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.utilities
+        # A menu bar agent: no Dock icon.
+        LSUIElement: true
+        NSHighResolutionCapable: true
+    settings:
+      base:
+        PRODUCT_NAME: Leap
+        PRODUCT_BUNDLE_IDENTIFIER: com.niklascarlsen.leap
+        # Leap reads and clicks other apps through Accessibility, which the App Sandbox blocks.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
