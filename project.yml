@@ -1,5 +1,5 @@
-# Generates Leap.xcodeproj (not checked in): xcodegen generate. scripts/build-app.sh and
-# scripts/release.sh do it.
+# Generates Leap.xcodeproj (not checked in): xcodegen generate, after scripts/render-icon.sh
+# has made build/AppIcon.icns. scripts/build-app.sh and scripts/release.sh do both.
 name: Leap
 options:
   bundleIdPrefix: com.niklascarlsen

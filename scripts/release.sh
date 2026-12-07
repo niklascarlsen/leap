@@ -27,8 +27,8 @@ git remote get-url origin >/dev/null 2>&1 || fail "No origin remote to push the 
 [ -d "$TAP_DIR/.git" ] || fail "No clone of the Homebrew tap at $TAP_DIR"
 [ -z "$(git -C "$TAP_DIR" status --porcelain)" ] || fail "The tap clone is not clean"
 git -C "$TAP_DIR" pull --ff-only
-security find-identity -v -p codesigning | grep -q "Developer ID Application" \
-    || fail "No Developer ID Application identity in the keychain"
+security find-identity -v -p codesigning | grep -q "Developer ID Application.*(Y73L89C4AK)" \
+    || fail "The project's Developer ID Application identity is not in the keychain"
 
 swift test
 swift format lint --strict --recursive Sources Tests scripts tools Package.swift
