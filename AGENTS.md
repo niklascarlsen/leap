@@ -28,6 +28,13 @@ scripts/build-app.sh --install               # build, sign, install, relaunch
 - A plain Xcode build leaves the helpers inside `Sparkle.framework` signed ad hoc; only the archive and export in `scripts/release.sh` sign them for distribution. A local build (version 0.0.0) does not start the updater.
 - In zsh `log` is a builtin; always call `/usr/bin/log`.
 
+## Releases and updates
+
+- `scripts/release.sh <version>` builds, notarizes, uploads the zip and `appcast.xml` to a GitHub release and updates the cask. Leap (Sparkle) reads the appcast at `releases/latest/download/appcast.xml`; GitHub took about a minute after a release to serve the new one there.
+- The appcast is signed with an EdDSA key: the private half is in the releaser's login keychain (made with Sparkle's `generate_keys`, which can also export it for a backup), the public half is `SUPublicEDKey` in `project.yml`. `generate_appcast` asks for access to the key the first time; choose Always Allow.
+- Versions before 0.2.0 have no updater and are updated through Homebrew or by hand.
+- To try an update without publishing: build two versions with the archive and export steps of `release.sh`, zip the newer, run `generate_appcast --download-url-prefix http://127.0.0.1:<port>/` on its folder and serve it (`python3 -m http.server`), then `defaults write com.niklascarlsen.leap SUFeedURL http://127.0.0.1:<port>/appcast.xml`, delete `SULastCheckTime` from the same defaults and launch the older version: it offers the update at launch. Delete `SUFeedURL` afterwards.
+
 ## Known gaps, roughly by value
 
 - No search mode (type text to find an element), double-click, Cmd-click or "rotate overlapping labels".

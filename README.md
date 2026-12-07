@@ -12,6 +12,8 @@ brew install --cask niklascarlsen/tap/leap
 
 Or download the zip from the [latest release](https://github.com/niklascarlsen/leap/releases/latest), unzip it and move Leap to Applications.
 
+Leap keeps itself up to date: it looks for a new version in the background and asks before installing it. The menu bar icon has Check for Updates too.
+
 When Leap starts the first time, macOS asks you to give it Accessibility access (System Settings > Privacy & Security > Accessibility). Turn it on and Leap works right away. It needs that access to see and click what is on screen. Nothing leaves your Mac.
 
 ## Use
