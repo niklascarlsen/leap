@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// Shown at the top of the menu while Leap lacks Accessibility permission.
     private var accessibilityMenuItems: [NSMenuItem] = []
     private let accessibility = AccessibilityAccess()
+    private var updateMenuItem: NSMenuItem?
+    private let updater = Updater(
+        version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0")
     private var hotKeyObserver: AnyObject?
     private var systemShortcutObserver: AnyObject?
     private var terminationSignal: DispatchSourceSignal?
@@ -126,12 +129,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         Task(priority: .utility) { await ElementFinder.warmUpMenuExtras() }
     }
 
+    @objc private func checkForUpdates() {
+        updater?.checkForUpdates()
+    }
+
     @objc private func openAccessibilitySettings() {
         AccessibilityAccess.openSystemSettings()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        menuItem !== leapMenuItem && menuItem !== scrollMenuItem || accessibility.isGranted
+        if menuItem === updateMenuItem { return updater?.canCheckForUpdates ?? false }
+        return menuItem !== leapMenuItem && menuItem !== scrollMenuItem || accessibility.isGranted
     }
 
     // MARK: Menus
@@ -185,6 +193,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             keyEquivalent: ""
         )
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        if let updater {
+            let item = menu.addItem(
+                withTitle: "Check for Updates…", action: #selector(checkForUpdates),
+                keyEquivalent: "")
+            updater.onPendingUpdate = { [weak self, weak item] version in
+                item?.title = version.map { "Install Leap \($0)…" } ?? "Check for Updates…"
+                self?.statusItem?.button?.image = MenuBarIcon.image(withDot: version != nil)
+            }
+            updateMenuItem = item
+        }
         menu.addItem(.separator())
         menu.addItem(
             withTitle: "Quit Leap", action: #selector(NSApplication.terminate(_:)),

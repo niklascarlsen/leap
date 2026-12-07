@@ -39,6 +39,9 @@ scripts/build-app.sh --install               # build, sign, install, relaunch
 - Xcode signs with the Developer ID identity named in `project.yml`. The Accessibility
   grant is tied to the signature: local builds then share the releases' grant. Without
   that identity `build-app.sh` signs ad hoc, and macOS forgets the grant on every rebuild.
+- A plain Xcode build leaves the helpers inside `Sparkle.framework` signed ad hoc; only
+  the archive and export in `scripts/release.sh` sign them for distribution. A local build
+  (version 0.0.0) does not start the updater.
 - In zsh `log` is a builtin; always call `/usr/bin/log`.
 
 ## Known gaps, roughly by value

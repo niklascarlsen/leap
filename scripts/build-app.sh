@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds Leap.app from project.yml with Xcode, which also signs it, and optionally installs
-# it to ~/Applications.
+# it to ~/Applications. A local build has version 0.0.0 and does not update itself.
 #
 # Usage: scripts/build-app.sh [--install]
 # Needs Xcode and XcodeGen. Signs with the Developer ID identity that project.yml names;
@@ -12,11 +12,13 @@ cd "$(dirname "$0")/.."
 DERIVED_DATA=build/DerivedData
 APP="build/Leap.app"
 
+# Ad hoc without the hardened runtime: with it, macOS refuses to load a framework whose
+# signature has no team, and Sparkle is one.
 if security find-identity -v -p codesigning | grep -q "Developer ID Application.*(Y73L89C4AK)"; then
     SIGNING=""
 else
     echo "No Developer ID identity found; signing ad hoc" >&2
-    SIGNING="CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="
+    SIGNING="CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO"
 fi
 
 scripts/render-icon.sh

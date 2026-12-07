@@ -78,7 +78,8 @@ This builds Leap and installs it to `~/Applications`. It stops if Leap is also
 installed in `/Applications`, since two copies would compete for the shortcuts; remove
 that one first (`brew uninstall --cask leap` keeps your settings). The script signs
 Leap with the project's Developer ID identity. Without it in your keychain it signs ad
-hoc, and macOS asks for Accessibility access again after every build. 
+hoc, and macOS asks for Accessibility access again after every build. A build from source
+does not update itself.
 
 ## License
 

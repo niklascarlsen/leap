@@ -9,6 +9,7 @@ cask "leap" do
   desc "Keyboard-driven clicking and scrolling"
   homepage "https://github.com/niklascarlsen/leap"
 
+  auto_updates true
   depends_on macos: :golden_gate
 
   app "Leap.app"

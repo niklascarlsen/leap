@@ -1,12 +1,13 @@
 #!/bin/sh
 # Publishes a release: runs the tests, builds Leap.app signed with Developer ID, notarizes
-# and staples it, uploads Leap-<version>.zip to a GitHub release and updates the Homebrew
-# cask in the tap.
+# and staples it, uploads Leap-<version>.zip and the appcast that Sparkle reads to a GitHub
+# release, and updates the Homebrew cask in the tap.
 #
 # Usage: scripts/release.sh <version>      e.g. scripts/release.sh 0.1.0
 # Needs Xcode and XcodeGen, a "Developer ID Application" identity in the keychain, a
 # notarytool profile named "leap" (xcrun notarytool store-credentials leap ...), gh logged
-# in, and a clone of niklascarlsen/homebrew-tap next to this repo (or at TAP_DIR).
+# in, a clone of niklascarlsen/homebrew-tap next to this repo (or at TAP_DIR), and in the
+# login keychain the private Sparkle key whose public half is in project.yml.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -32,8 +33,8 @@ security find-identity -v -p codesigning | grep -q "Developer ID Application" \
 swift test
 swift format lint --strict --recursive Sources Tests scripts tools Package.swift
 
-# Xcode archives and exports the app: the export signs it for distribution, with the
-# secure timestamp notarization asks for.
+# Xcode archives and exports the app: the export signs it and the Sparkle helpers inside it
+# for distribution, with the secure timestamps notarization asks for.
 scripts/render-icon.sh
 xcodegen generate --quiet
 xcodebuild -quiet -project Leap.xcodeproj -scheme Leap -configuration Release \
@@ -44,6 +45,9 @@ xcodebuild -quiet -exportArchive -archivePath build/Leap.xcarchive -exportPath b
     -exportOptionsPlist packaging/ExportOptions.plist
 cp -R build/export/Leap.app "$APP"
 codesign --verify --deep --strict "$APP"
+# Without the key Sparkle would accept an update on its Apple signature alone.
+plutil -extract SUPublicEDKey raw "$APP/Contents/Info.plist" >/dev/null \
+    || fail "The app has no SUPublicEDKey"
 
 # notarytool takes a zip; the stapled app is zipped again for the release, so it opens
 # without a network check.
@@ -56,10 +60,24 @@ rm "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 SHA256="$(shasum -a 256 "$ZIP" | awk '{ print $1 }')"
 
+# The appcast lists this version alone: Sparkle offers the newest, and the file is replaced
+# with every release (releases/latest/download/appcast.xml). It is signed over the zip's
+# bytes, so it is made from the very file that is uploaded.
+APPCAST_DIR="build/appcast"
+rm -rf "$APPCAST_DIR"
+mkdir -p "$APPCAST_DIR"
+cp "$ZIP" "$APPCAST_DIR/"
+build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+    --download-url-prefix "https://github.com/niklascarlsen/leap/releases/download/$TAG/" \
+    --full-release-notes-url "https://github.com/niklascarlsen/leap/releases/tag/$TAG" \
+    --maximum-deltas 0 -o "$APPCAST_DIR/appcast.xml" "$APPCAST_DIR"
+grep -q 'sparkle:edSignature=' "$APPCAST_DIR/appcast.xml" \
+    || fail "The appcast is not signed; is the Sparkle key in the keychain?"
+
 # gh creates and pushes the tag together with the release, so a failed upload leaves no
 # tag behind to block the next attempt.
 git push origin HEAD
-gh release create "$TAG" "$ZIP" --target "$(git rev-parse HEAD)" --title "Leap $VERSION" \
+gh release create "$TAG" "$ZIP" "$APPCAST_DIR/appcast.xml" --target "$(git rev-parse HEAD)" --title "Leap $VERSION" \
     --generate-notes
 git fetch -q origin tag "$TAG"
 

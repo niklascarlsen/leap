@@ -4,7 +4,8 @@ import AppKit
 /// menu bar: a filled body with the face cut out, like the system's own symbols. Drawn on
 /// an 18-point grid, scaled up to fill the menu bar's height.
 enum MenuBarIcon {
-    static func image() -> NSImage {
+    /// `withDot` adds a dot beside the feet: something waits in the menu.
+    static func image(withDot: Bool = false) -> NSImage {
         let side: CGFloat = 22
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { _ in
             let transform = NSAffineTransform()
@@ -24,6 +25,9 @@ enum MenuBarIcon {
             line(from: NSPoint(x: 7.4, y: 12.4), to: NSPoint(x: 7.0, y: 15.4), width: 1.7)
             line(from: NSPoint(x: 10.6, y: 12.4), to: NSPoint(x: 11.0, y: 15.4), width: 1.7)
             NSBezierPath(ovalIn: NSRect(x: 3.6, y: 3.6, width: 10.8, height: 9.6)).fill()
+            if withDot {
+                NSBezierPath(ovalIn: NSRect(x: 13.6, y: 12.6, width: 4, height: 4)).fill()
+            }
             NSGraphicsContext.current?.compositingOperation = .destinationOut
             for x in [7.3, 10.7] {
                 NSBezierPath(ovalIn: NSRect(x: x - 0.85, y: 6.3, width: 1.7, height: 2.5)).fill()
