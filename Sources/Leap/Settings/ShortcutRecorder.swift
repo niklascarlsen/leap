@@ -40,7 +40,7 @@ final class ShortcutRecorder {
         // app also uses can still be recorded, and one macOS reserves can be recognized.
         HotKeys.shared.recorder = { [weak self] keyCode, flags, isKeyDown in
             self?.handle(
-                keyCode: UInt16(keyCode), isKey: isKeyDown, modifiers: Self.modifiers(of: flags))
+                keyCode: UInt16(keyCode), isKey: isKeyDown, modifiers: HotKeySpec.Modifiers(flags))
         }
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: NSApp.keyWindow, queue: .main
@@ -80,15 +80,6 @@ final class ShortcutRecorder {
             Settings.setHotKey(spec, for: mode.key)
             stop()
         }
-    }
-
-    private static func modifiers(of flags: CGEventFlags) -> HotKeySpec.Modifiers {
-        var modifiers: HotKeySpec.Modifiers = []
-        if flags.contains(.maskControl) { modifiers.insert(.control) }
-        if flags.contains(.maskAlternate) { modifiers.insert(.option) }
-        if flags.contains(.maskShift) { modifiers.insert(.shift) }
-        if flags.contains(.maskCommand) { modifiers.insert(.command) }
-        return modifiers
     }
 
     private static func message(for problem: HotKeyProblem, other: ShortcutMode) -> String {

@@ -10,6 +10,7 @@ final class LeapMode {
     private let overlay = Overlay()
     private let keys = KeyCapture()
     private let mouse = MouseDownWatcher()
+    private let front = FrontChangeWatcher()
     /// A target with its label, laid out once when the mode starts.
     private struct PlacedLabel {
         let text: String
@@ -55,6 +56,8 @@ final class LeapMode {
         guard !isActive else { return end() }
         let started = Date.now
         let targets: [Target]
+        // The process whose window gets the labels; nil in Mission Control.
+        var labelledApp: pid_t?
         if let missionControl = ElementFinder.missionControlTargets() {
             targets = missionControl
             isMissionControl = true
@@ -63,11 +66,13 @@ final class LeapMode {
             app.processIdentifier != getpid()
         {
             targets = ElementFinder.clickTargets(in: app)
+            labelledApp = app.processIdentifier
             Log.modes.info(
                 "leap mode: \(app.bundleIdentifier ?? "?", privacy: .public), \(targets.count) targets"
             )
         } else if NSApp.isActive {
             targets = ElementFinder.ownWindowTargets()
+            labelledApp = getpid()
             Log.modes.info("leap mode: Leap's own window, \(targets.count) targets")
         } else {
             targets = []
@@ -117,6 +122,8 @@ final class LeapMode {
         }
         overlay.show { [weak self] context, origin in self?.draw(context, origin: origin) }
         mouse.start { [weak self] in self?.end() }
+        // Mission Control's labels end when it closes (`MissionControlWatcher`).
+        if let labelledApp { front.start(app: labelledApp) { [weak self] in self?.end() } }
     }
 
     private func layOut(_ labels: [String], _ targets: [Target]) {
@@ -213,6 +220,7 @@ final class LeapMode {
         dockOffset = nil
         keys.stop()
         mouse.stop()
+        front.stop()
         overlay.hide()
         labelled = []
         typed = ""

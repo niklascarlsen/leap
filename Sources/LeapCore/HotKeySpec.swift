@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A global shortcut parsed from text such as `"ctrl+opt+cmd+l"` or `"f17"`.
@@ -10,6 +11,15 @@ public struct HotKeySpec: Equatable, Sendable {
         public static let option = Modifiers(rawValue: 1 << 1)
         public static let control = Modifiers(rawValue: 1 << 2)
         public static let shift = Modifiers(rawValue: 1 << 3)
+
+        /// The modifiers held in a key event. Caps Lock, Fn and the like do not count.
+        public init(_ flags: CGEventFlags) {
+            self = []
+            if flags.contains(.maskCommand) { insert(.command) }
+            if flags.contains(.maskAlternate) { insert(.option) }
+            if flags.contains(.maskControl) { insert(.control) }
+            if flags.contains(.maskShift) { insert(.shift) }
+        }
     }
 
     /// Virtual key code (`kVK_*` in Carbon's `Events.h`).

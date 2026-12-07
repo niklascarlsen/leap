@@ -11,15 +11,13 @@ final class ScrollMode {
     private let overlay = Overlay()
     private let keys = KeyCapture()
     private let mouse = MouseDownWatcher()
+    private let front = FrontChangeWatcher()
     private var areas: [CGRect] = []
     private var selected = 0
-    private var held: Set<Character> = []
-    private var fast = false
+    private var input = ScrollKeys()
     private var timer: Timer?
     private var lastTick = Date.now
     private var remainder = CGPoint.zero
-    /// When the first `g` of a `gg` was typed.
-    private var pendingG: Date?
 
     var isActive: Bool { !areas.isEmpty }
 
@@ -50,6 +48,7 @@ final class ScrollMode {
         overlay.show { [weak self] context, origin in self?.draw(context, origin: origin) }
         // Clicking elsewhere closes the mode.
         mouse.start { [weak self] in self?.end() }
+        front.start(app: app.processIdentifier) { [weak self] in self?.end() }
     }
 
     /// Closes the mode. The pointer stays in the area it was parked in for scrolling, so the
@@ -57,9 +56,10 @@ final class ScrollMode {
     func end() {
         timer?.invalidate()
         timer = nil
-        held.removeAll()
+        input = ScrollKeys()
         keys.stop()
         mouse.stop()
+        front.stop()
         overlay.hide()
         areas = []
     }
@@ -68,51 +68,37 @@ final class ScrollMode {
 
     /// Returns true to swallow the key.
     private func handle(_ press: KeyPress) -> Bool {
-        // Scroll keys never use Command, so ⌘-shortcuts keep working while scrolling.
-        if press.command { return false }
-        let character = press.characters.lowercased().first
-        fast = press.shift
-
-        if press.kind == .up {
-            if let character { held.remove(character) }
-            return true
-        }
-        switch press.keyCode {
-        case KeyPress.escape:
+        let key: ScrollKeys.Key =
+            switch press.keyCode {
+            case KeyPress.escape: .escape
+            case KeyPress.tab: .tab
+            default: press.characters.lowercased().first.map { .character($0) } ?? .other
+            }
+        let response = input.handle(
+            ScrollKeys.Press(
+                keyCode: press.keyCode, key: key, isDown: press.kind == .down,
+                isRepeat: press.isRepeat, shift: press.shift, command: press.command),
+            at: Date.now.timeIntervalSinceReferenceDate)
+        switch response.command {
+        case .end:
             end()
-            return true
-        case KeyPress.tab:
-            select((selected + (press.shift ? areas.count - 1 : 1)) % areas.count)
-            return true
-        default:
-            break
-        }
-        guard let character else { return true }
-        if character != "g" { pendingG = nil }
-        switch character {
-        case "g" where press.shift:
-            jump(toTop: false)
-        case "g":
-            if let pendingG, Date.now.timeIntervalSince(pendingG) < 0.6 {
-                self.pendingG = nil
-                jump(toTop: true)
-            } else {
-                pendingG = Date.now
-            }
-        case "h", "j", "k", "l":
-            if !press.isRepeat {
-                held.insert(character)
-                startTimer()
-            }
-        case "d", "u":
+        case .selectNext:
+            select((selected + 1) % areas.count)
+        case .selectPrevious:
+            select((selected + areas.count - 1) % areas.count)
+        case .select(let index):
+            if index < areas.count { select(index) }
+        case .jump(let toTop):
+            jump(toTop: toTop)
+        case .halfPage(let down):
             let page = areas[selected].height / 2
-            Mouse.scroll(dx: 0, dy: Int32(character == "d" ? -page : page))
-        case "1"..."9":
-            if let number = character.wholeNumberValue, number <= areas.count { select(number - 1) }
-        default:
+            Mouse.scroll(dx: 0, dy: Int32(down ? -page : page))
+        case .scroll:
+            startTimer()
+        case nil:
             break
         }
-        return true
+        return response.swallow
     }
 
     /// `gg` / `G`: one scroll event far larger than any document; apps clamp it to the edge.
@@ -144,7 +130,7 @@ final class ScrollMode {
     }
 
     private func tick() {
-        guard !held.isEmpty else {
+        guard input.isScrolling else {
             timer?.invalidate()
             timer = nil
             return
@@ -152,16 +138,11 @@ final class ScrollMode {
         let now = Date.now
         let elapsed = now.timeIntervalSince(lastTick)
         lastTick = now
-        let distance = Settings.scrollSpeed * (fast ? Settings.scrollDashMultiplier : 1) * elapsed
-
-        var direction = CGPoint.zero
-        if held.contains("j") { direction.y -= 1 }
-        if held.contains("k") { direction.y += 1 }
-        if held.contains("h") { direction.x += 1 }
-        if held.contains("l") { direction.x -= 1 }
-
-        remainder.x += direction.x * distance
-        remainder.y += direction.y * distance
+        let distance =
+            Settings.scrollSpeed * (input.isFast ? Settings.scrollDashMultiplier : 1) * elapsed
+        let direction = input.direction
+        remainder.x += direction.dx * distance
+        remainder.y += direction.dy * distance
         let dx = remainder.x.rounded(.towardZero)
         let dy = remainder.y.rounded(.towardZero)
         remainder.x -= dx

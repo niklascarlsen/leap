@@ -6,6 +6,34 @@ import LeapCore
 extension ElementFinder {
     // MARK: Menu bar
 
+    /// The menu bar's items, placed by their titles. An app reports its items at 0 x 0 until
+    /// its menu bar has been shown under the pointer once: revealing an auto-hidden menu bar
+    /// from the keyboard (🌐C) draws the items but leaves their frames empty, and neither a
+    /// hit test nor moving the pointer over them fills them in.
+    static func menuBarItemsByTitle(of menuBar: AXUIElement, in strip: CGRect) -> [Target] {
+        let items = AX.children(menuBar).map { item in
+            (
+                element: item,
+                values: AX.attributes(
+                    item, [kAXRoleAttribute, kAXTitleAttribute, kAXEnabledAttribute])
+            )
+        }
+        guard items.count > 1, items.allSatisfy({ $0.values[0] as? String == "AXMenuBarItem" })
+        else { return [] }
+        let font = NSFont.menuBarFont(ofSize: 0)
+        let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        // After the Apple menu comes the app's name, in bold.
+        let titleWidths = items.dropFirst().enumerated().map { index, item in
+            let title = (item.values[1] as? String ?? "") as NSString
+            return title.size(withAttributes: [.font: index == 0 ? bold : font]).width
+        }
+        let frames = MenuBarLayout.frames(titleWidths: titleWidths, in: strip)
+        return zip(items, frames).compactMap { item, frame in
+            item.values[2] as? Bool == false
+                ? nil : Target(element: item.element, frame: frame, activation: .mouse)
+        }
+    }
+
     /// Leap's own status item, labelled from its window since Leap cannot ask itself.
     static weak var ownStatusItem: NSStatusBarButton?
 

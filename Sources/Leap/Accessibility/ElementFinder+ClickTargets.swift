@@ -24,7 +24,10 @@ extension ElementFinder {
         var inMenuBar: [Target] = []
         if isMenuBarVisible, let menuBar = AX.element(appElement, kAXMenuBarAttribute) {
             inMenuBar = clickables(under: menuBar)
-            if let strip = AX.frame(of: menuBar) { inMenuBar += menuExtras(in: strip) }
+            if let strip = AX.frame(of: menuBar) {
+                if inMenuBar.isEmpty { inMenuBar = menuBarItemsByTitle(of: menuBar, in: strip) }
+                inMenuBar += menuExtras(in: strip)
+            }
         }
         // The shortest labels go to the window, the rest get what is left.
         return [inWindow, inNotifications, inMenuBar].flatMap {

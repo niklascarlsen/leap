@@ -52,24 +52,30 @@ final class HotKeys {
     /// own key capture so the shortcut can also toggle a running mode off.
     func matches(_ press: KeyPress) -> Bool {
         recorder == nil
-            && bindings.contains {
-                $0.swallows && Self.matches($0.spec, keyCode: press.keyCode, flags: press.flags)
-            }
+            && response(keyCode: press.keyCode, flags: press.flags, isRepeat: false).swallow
     }
 
-    fileprivate func handle(keyCode: Int64, flags: CGEventFlags) -> Bool {
+    fileprivate func handle(keyCode: Int64, flags: CGEventFlags, isRepeat: Bool) -> Bool {
         if let recorder {
-            recorder(keyCode, flags, true)
+            if !isRepeat { recorder(keyCode, flags, true) }
             return true
         }
-        let matched = bindings.filter { Self.matches($0.spec, keyCode: keyCode, flags: flags) }
-        for binding in matched {
+        let response = response(keyCode: keyCode, flags: flags, isRepeat: isRepeat)
+        for binding in response.actions.map({ bindings[$0] }) {
             Log.app.info("hot key \(String(describing: binding.spec), privacy: .public) pressed")
             // Later, not here: every key press on the system waits for this callback, and
             // starting a mode reads the frontmost app's whole accessibility tree.
             Task { binding.action() }
         }
-        return matched.contains { $0.swallows }
+        return response.swallow
+    }
+
+    private func response(keyCode: Int64, flags: CGEventFlags, isRepeat: Bool) -> HotKeyResponse {
+        HotKeyResponse(
+            to: HotKeySpec(
+                keyCode: UInt32(truncatingIfNeeded: keyCode), modifiers: HotKeySpec.Modifiers(flags)
+            ),
+            isRepeat: isRepeat, bindings: bindings.map { ($0.spec, $0.swallows) })
     }
 
     fileprivate func modifiersChanged(_ flags: CGEventFlags) {
@@ -91,20 +97,6 @@ final class HotKeys {
                 "could not create the hot key event tap; is Accessibility permission granted?")
         }
     }
-
-    private static let modifierMask: CGEventFlags = [
-        .maskCommand, .maskAlternate, .maskControl, .maskShift,
-    ]
-
-    private static func matches(_ spec: HotKeySpec, keyCode: Int64, flags: CGEventFlags) -> Bool {
-        guard keyCode == Int64(spec.keyCode) else { return false }
-        var expected: CGEventFlags = []
-        if spec.modifiers.contains(.command) { expected.insert(.maskCommand) }
-        if spec.modifiers.contains(.option) { expected.insert(.maskAlternate) }
-        if spec.modifiers.contains(.control) { expected.insert(.maskControl) }
-        if spec.modifiers.contains(.shift) { expected.insert(.maskShift) }
-        return flags.intersection(modifierMask) == expected
-    }
 }
 
 private func hotKeyCallback(
@@ -122,11 +114,12 @@ private func hotKeyCallback(
         MainActor.assumeIsolated { hotKeys.modifiersChanged(flags) }
         return Unmanaged.passUnretained(event)
     }
-    guard type == .keyDown, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
-        return Unmanaged.passUnretained(event)
-    }
+    guard type == .keyDown else { return Unmanaged.passUnretained(event) }
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let flags = event.flags
-    let swallow = MainActor.assumeIsolated { hotKeys.handle(keyCode: keyCode, flags: flags) }
+    let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+    let swallow = MainActor.assumeIsolated {
+        hotKeys.handle(keyCode: keyCode, flags: flags, isRepeat: isRepeat)
+    }
     return swallow ? nil : Unmanaged.passUnretained(event)
 }

@@ -6,7 +6,7 @@ browser. What it does and how to use it is in `README.md`; do not repeat it here
 ## Layout
 
 - `Sources/LeapCore`: pure logic (label generation and layout, scroll area detection,
-  roles, geometry, parsing), unit tested.
+  roles, geometry, parsing, what key presses mean), unit tested.
 - `Sources/Leap`: the app, one folder per concern: `App` (launch, menu bar), `Input`
   (`CGEventTap` hot keys and key capture, synthetic mouse), `Accessibility` (`ElementFinder`
   collects targets: the shared tree walk in `ElementFinder.swift`, one `ElementFinder+*.swift`
@@ -95,6 +95,10 @@ Keys and the menu bar:
   keys, so Settings records shortcuts through it too.
 - An auto-hidden menu bar reports the same frame hidden or shown; only a hit test at the
   top edge tells them apart (`ElementFinder.isMenuBarVisible`).
+- An app reports its menu bar items at 0 x 0 until its menu bar has been shown under the
+  pointer once; a menu bar revealed with 🌐C leaves them empty. Leap then places them by
+  their titles (`MenuBarLayout`): the Apple menu 10 pt in and 33.5 pt wide, every other item
+  20 pt wider than its title in the menu bar font, the app's name in bold.
 - Status items are `AXMenuBarItem`s in each owning process's `AXExtrasMenuBar` (system
   ones in `com.apple.MenuBarAgent`, one level down); hidden ones are parked off the bar.
   The window list cannot find owners, so every app is asked, concurrently. The first AX
