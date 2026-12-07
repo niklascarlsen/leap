@@ -15,7 +15,7 @@ final class KeyCapture {
         stop()
         self.handler = handler
         tap = EventTap(
-            events: [.keyDown, .keyUp], callback: keyCaptureCallback,
+            events: [.keyDown, .keyUp], swallows: true, callback: keyCaptureCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         )
         return tap != nil

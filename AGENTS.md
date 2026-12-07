@@ -88,10 +88,28 @@ Notifications:
   `Localizable.loctable`. A banner can expire while its label is shown, so it is never
   clicked instead.
 
+Accessibility permission:
+- Taken back while Leap runs (the switch in System Settings, or Leap removed from the list),
+  macOS stops calling an event tap that can swallow events but leaves it in the chain: all
+  input, mouse included, waits behind it until it is stopped. No `tapDisabled` event comes
+  first; one comes 3 s later, and enabling the tap again then brings the stall back. A
+  listening tap holds nothing up. So Leap has a swallowing tap only during a mode or while
+  recording a shortcut, and that tap checks the permission itself (`EventTap`).
+- `AXIsProcessTrusted` answers from a cache that often lags one change behind (still true
+  after the switch went off, still false after it came back on) and stays true after a
+  removal from the list. Creating a swallowing tap for key presses follows every change
+  within milliseconds (0.15 ms a try); a tap for no events is always allowed.
+  `com.apple.accessibility.api` is posted when a switch is flipped, not on a removal.
+- Turning a switch on in that list asks for no password, also through `AXPress`.
+
 Keys and the menu bar:
 - Carbon `RegisterEventHotKey` is not delivered while Mission Control is open, hence hot
-  keys via `CGEventTap` (`HotKeys.swift`). The tap sees keys before other apps' Carbon hot
-  keys, so Settings records shortcuts through it too.
+  keys via a listening `CGEventTap` (`HotKeys.swift`). Registering them with Carbon too, with
+  no handler, makes macOS keep the key and its repeats from the app in front; the tap still
+  sees them. A swallowing tap sees keys before other apps' Carbon hot keys, so Settings
+  records shortcuts through one.
+- A synthetic function key matches a Carbon hot key only with the function flag
+  (`maskSecondaryFn`) set, as a keyboard sends it.
 - An auto-hidden menu bar reports the same frame hidden or shown; only a hit test at the
   top edge tells them apart (`ElementFinder.isMenuBarVisible`).
 - An app reports its menu bar items at 0 x 0 until its menu bar has been shown under the
@@ -135,7 +153,8 @@ Test like the user: build and install, drive real input, look at screenshots, re
 Helpers in `tools/e2e/` (compile with `swiftc -O <file> -o <name>` into a scratch dir):
 `key` (real modifier events, `fn` is Globe, `hold=` for held keys), `click`, `move`
 (real mouse-moved events; warping does not reveal an auto-hidden menu bar), `ax-dump`,
-`frontmost`, `leap-windows`.
+`frontmost`, `leap-windows`, `input-probe` (does input get past every event tap),
+`event-taps`, `accessibility-switch` (flips an app's switch in System Settings).
 
 - Debug logging lists every label with its element's role and frame, so labels can be
   typed without reading screenshots. Names from other apps are logged `.private` (shown
@@ -146,3 +165,8 @@ Helpers in `tools/e2e/` (compile with `swiftc -O <file> -o <name>` into a scratc
   of a large display hide thin borders. `screencapture -x -v -V <s> f.mov` records video;
   `AVAssetImageGenerator` extracts frames.
 - `open -a "Mission Control"` opens Mission Control (synthetic ⌃↑ does not).
+- Losing the permission: with Leap idle and again with labels shown,
+  `accessibility-switch Leap <row> press`, then `input-probe` a few times over some seconds;
+  every probe must be delivered and `event-taps` must report none. Start
+  `(sleep 40; pkill -9 -x Leap) &` first: a failure leaves the machine without keyboard and
+  mouse until Leap is gone.

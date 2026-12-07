@@ -3,13 +3,16 @@ import ApplicationServices
 import LeapCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let leapMode = LeapMode()
     private let scrollMode = ScrollMode()
     private var statusItem: NSStatusItem?
     private var leapMenuItem: NSMenuItem?
     private var scrollMenuItem: NSMenuItem?
     private var autoActivateMenuItem: NSMenuItem?
+    /// Shown at the top of the menu while Leap lacks Accessibility permission.
+    private var accessibilityMenuItems: [NSMenuItem] = []
+    private let accessibility = AccessibilityAccess()
     private var hotKeyObserver: AnyObject?
     private var systemShortcutObserver: AnyObject?
     private var terminationSignal: DispatchSourceSignal?
@@ -28,12 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemShortcutObserver = SystemShortcuts.observe { [weak self] in
             self?.registerHotKeys()
         }
-        whenAccessibilityTrusted { [weak self] in
-            // The event tap and the Dock observer can only be created with the permission.
-            self?.registerHotKeys()
-            self?.watchMissionControl()
-            Task(priority: .utility) { await ElementFinder.warmUpMenuExtras() }
+        Log.app.notice("launched, accessibility trusted: \(self.accessibility.isGranted)")
+        if !accessibility.isGranted {
+            // The value of kAXTrustedCheckOptionPrompt; the imported global is not concurrency-safe.
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
+        accessibility.onChange = { [weak self] _ in self?.accessibilityChanged() }
+        accessibility.start()
+        accessibilityChanged()
         // A new user sees which shortcuts start the modes, and where to change them.
         if Settings.isFirstLaunch() { showSettings() }
     }
@@ -102,20 +107,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Permission
 
-    /// Runs `start` once Leap has Accessibility permission: right away, or after asking for
-    /// it and checking every second until it is granted, so a new user need not relaunch.
-    private func whenAccessibilityTrusted(_ start: @escaping @MainActor () -> Void) {
-        // The value of kAXTrustedCheckOptionPrompt; the imported global is not concurrency-safe.
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        let trusted = AXIsProcessTrustedWithOptions(options)
-        Log.app.notice("launched, accessibility trusted: \(trusted)")
-        guard !trusted else { return start() }
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in
-            guard AXIsProcessTrusted() else { return }
-            timer.invalidate()
-            Log.app.notice("accessibility granted")
-            MainActor.assumeIsolated { start() }
+    /// At launch and whenever the permission is given or taken back, so neither needs a
+    /// relaunch.
+    private func accessibilityChanged() {
+        let granted = accessibility.isGranted
+        statusItem?.button?.appearsDisabled = !granted
+        for item in accessibilityMenuItems { item.isHidden = granted }
+        guard granted else {
+            // The modes' swallowing taps go with the modes, see `EventTap`.
+            HotKeys.shared.stopTaps()
+            if leapMode.isActive { leapMode.end() }
+            if scrollMode.isActive { scrollMode.end() }
+            return
         }
+        // The event tap and the Dock observer can only be created with the permission.
+        registerHotKeys()
+        watchMissionControl()
+        Task(priority: .utility) { await ElementFinder.warmUpMenuExtras() }
+    }
+
+    @objc private func openAccessibilitySettings() {
+        AccessibilityAccess.openSystemSettings()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem !== leapMenuItem && menuItem !== scrollMenuItem || accessibility.isGranted
     }
 
     // MARK: Menus
@@ -152,6 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = MenuBarIcon.image()
         let menu = NSMenu()
+        let notice = menu.addItem(
+            withTitle: "Leap Needs Accessibility Access…",
+            action: #selector(openAccessibilitySettings), keyEquivalent: "")
+        let noticeSeparator = NSMenuItem.separator()
+        menu.addItem(noticeSeparator)
+        accessibilityMenuItems = [notice, noticeSeparator]
         leapMenuItem = menu.addItem(
             withTitle: "Leap", action: #selector(toggleLeapMode), keyEquivalent: "")
         scrollMenuItem = menu.addItem(
@@ -178,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Settings and `defaults write` can change this too, so it is read on every open.
     func menuNeedsUpdate(_: NSMenu) {
+        accessibility.update()
         autoActivateMenuItem?.state = Settings.autoActivateInMissionControl ? .on : .off
     }
 

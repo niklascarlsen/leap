@@ -48,6 +48,7 @@ final class MissionControlWatcher {
 
     func start() {
         subscribeToDock()
+        guard launchObserver == nil else { return }
         // The Dock restarts after crashes and `killall Dock`; follow it to its new process.
         launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
